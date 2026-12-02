@@ -1,97 +1,130 @@
-Phân tích và thiết kế — Kiểm tra mã vận đơn trùng
+# Phân tích và thiết kế — Kiểm tra mã vận đơn trùng
 
-n là số vận đơn trong lô. "Chuẩn hóa" là normalize_code(code) = code.strip().upper().
+Gọi `n` là số vận đơn trong lô. Chuẩn hóa mã bằng `normalize_code(code)`,
+tức bỏ khoảng trắng ở hai đầu rồi chuyển thành chữ hoa.
 
-1. Phân tích Input/Output
-Hàm	Input	Output
-normalize_code(code) (có sẵn)	code: str	str đã bỏ khoảng trắng hai đầu và viết hoa
-has_duplicate_v1(codes)	codes: list[str]	bool: True nếu có ít nhất hai mã trùng sau chuẩn hóa
-has_duplicate_v2(codes)	codes: list[str]	bool, luôn cùng kết quả với v1
-print_check_message(codes)	codes: list[str]	str: một trong ba thông báo
+## 1. Input/Output và các trường hợp biên
 
-Mọi hàm không sửa codes.
+| Hàm | Input | Output |
+|---|---|---|
+| `normalize_code(code)` | `code: str` | Chuỗi đã bỏ khoảng trắng hai đầu và viết hoa |
+| `has_duplicate_v1(codes)` | `codes: list[str]` | `True` khi có mã trùng sau chuẩn hóa, nếu không là `False` |
+| `has_duplicate_v2(codes)` | `codes: list[str]` | Cùng kết quả với v1 |
+| `print_check_message(codes)` | `codes: list[str]` | Một trong ba thông báo quy định |
 
-Trường hợp	Đầu vào	v1 / v2	print_check_message
-Thường, không trùng	["SPX0001", …, "SPX0005"]	False	"Không có mã trùng, in 5 vận đơn."
-Bẫy 1: khác cách viết	["SPX0001", " spx0002", "SPX0003", "SPX0002 "]	True	"Phát hiện mã vận đơn trùng, dừng in."
-Bẫy 2: trùng ở hai đầu	["SPX0009", "SPX0001", "SPX0002", "SPX0009"]	True	"Phát hiện mã vận đơn trùng, dừng in."
-Bẫy 3: không sửa list	lô bẫy 2	list vẫn là ['SPX0009', 'SPX0001', 'SPX0002', 'SPX0009']	(như trên)
-Bẫy 4: lô rỗng	[]	False	"Chưa có vận đơn để in."
-Bẫy 4: 1 vận đơn	["SPX0001"]	False	"Không có mã trùng, in 1 vận đơn."
-Bẫy 5: 100.000 mã không trùng		False	"Không có mã trùng, in 100000 vận đơn.", đo được 0,038 giây (< 3 giây)
-2. Các giải pháp
-Giải pháp 1 — So từng cặp (vòng lặp lồng nhau)
+Các hàm kiểm tra chỉ đọc `codes`, không thay đổi thứ tự hay cách viết ban đầu.
 
-Ý tưởng. Lấy lần lượt từng mã ở vị trí i và so với mọi mã đứng sau nó (j > i), sau khi chuẩn hóa cả hai. Gặp cặp bằng nhau thì trả True ngay; xét hết mọi cặp mà không thấy thì trả False. Vì mỗi cặp đều được so, trùng ở bất kỳ vị trí nào, kể cả hai đầu lô, cũng bị phát hiện.
+| Trường hợp | Kết quả kiểm tra | Thông báo |
+|---|---|---|
+| 5 mã thường, không trùng | `False` | `Không có mã trùng, in 5 vận đơn.` |
+| Mã trùng khác cách viết: `" spx0002"` và `"SPX0002 "` | `True` | `Phát hiện mã vận đơn trùng, dừng in.` |
+| Mã đầu và cuối lô trùng | `True` | `Phát hiện mã vận đơn trùng, dừng in.` |
+| Kiểm tra lô không làm đổi list | Kết quả như trước, list giữ nguyên | Máy in vẫn nhận đúng dữ liệu gốc |
+| Lô rỗng | `False` | `Chưa có vận đơn để in.` |
+| Một vận đơn | `False` | `Không có mã trùng, in 1 vận đơn.` |
+| 100.000 mã khác nhau | `False` | `Không có mã trùng, in 100000 vận đơn.`; v2 phải dưới 3 giây |
 
-Minh họa (bẫy 1). "SPX0001" so với 3 mã sau: không trùng. " spx0002" → "SPX0002", so với "SPX0003" (khác) rồi với "SPX0002 " → "SPX0002" (bằng) → True.
+## 2. Hai giải pháp
 
+### Giải pháp 1 — So từng cặp
+
+Với mỗi mã ở vị trí `i`, so mã đã chuẩn hóa đó với tất cả mã ở các vị trí `j > i`.
+Nếu một cặp bằng nhau thì trả `True` ngay; nếu xét hết các cặp thì trả `False`.
+Vì xét mọi cặp, giải pháp này phát hiện được cả mã trùng ở hai đầu lô.
+
+Minh họa với `["SPX0001", " spx0002", "SPX0003", "SPX0002 "]`: chuẩn hóa lần lượt
+`" spx0002"` và `"SPX0002 "` đều thành `"SPX0002"`, nên cặp đó trả về `True`.
+
+```text
 hàm has_duplicate_v1(codes):
-    n ← độ dài codes
-    với i từ 0 đến n-1:
-        a ← chuẩn hóa(codes[i])
-        với j từ i+1 đến n-1:
-            nếu a = chuẩn hóa(codes[j]): trả về True
+    với i từ 0 đến độ dài(codes) - 1:
+        a = chuẩn hóa(codes[i])
+        với j từ i + 1 đến độ dài(codes) - 1:
+            nếu a bằng chuẩn hóa(codes[j]): trả về True
     trả về False
-Giải pháp 2 — Sắp xếp bản sao rồi so các mã cạnh nhau
+```
 
-Ý tưởng. Tạo một list mới chứa các mã đã chuẩn hóa và sắp xếp nó bằng sorted(), nên codes giữ nguyên. Sau khi sắp xếp, các mã bằng nhau luôn đứng liền nhau, nên chỉ cần một vòng so mỗi mã với mã ngay sau nó. So cạnh nhau trên bản đã sắp xếp chứ không phải trên list gốc, vì so trên list gốc sẽ bỏ sót bẫy 2.
+### Giải pháp 2 — Sắp xếp bản sao rồi so mã cạnh nhau
 
-Minh họa (bẫy 1). Chuẩn hóa: ["SPX0001", "SPX0002", "SPX0003", "SPX0002"] → sắp xếp: ["SPX0001", "SPX0002", "SPX0002", "SPX0003"]. Cặp (0,1) khác, cặp (1,2) bằng → True.
+Tạo một list mới gồm các mã đã chuẩn hóa rồi sắp xếp list đó bằng `sorted()`.
+Sau khi sắp xếp, các mã bằng nhau luôn nằm cạnh nhau, nên chỉ cần quét các cặp cạnh
+nhau; dùng `sorted()` thay vì sửa list đầu vào giữ nguyên dữ liệu cho máy in.
 
+Minh họa với cùng lô nhập tay: list chuẩn hóa sau sắp xếp là
+`["SPX0001", "SPX0002", "SPX0002", "SPX0003"]`; cặp `"SPX0002"` cạnh nhau
+chứng minh có mã trùng.
+
+```text
 hàm has_duplicate_v2(codes):
-    s ← sorted([chuẩn hóa(c) với c trong codes])     # list mới
-    với k từ 0 đến độ dài(s) - 2:
-        nếu s[k] = s[k+1]: trả về True
+    sorted_codes = sắp xếp(list các mã đã chuẩn hóa)
+    với k từ 0 đến độ dài(sorted_codes) - 2:
+        nếu sorted_codes[k] bằng sorted_codes[k + 1]: trả về True
     trả về False
-3. Đo thời gian bằng timeit
-Máy đo: máy ảo Linux x86_64, Intel Xeon @ 2,30 GHz, 2 nhân. Python: CPython 3.13.18.
-Dữ liệu: n mã khác nhau SPX000000… xáo trộn ngẫu nhiên (random.seed(1)), tức trường hợp xấu nhất: không có mã trùng nên phải xét hết lô.
-Cách đo: timeit.timeit(..., number=3) / 3 cho v1, number=20 cho v2, rồi lấy thời gian trung bình một lần chạy.
-n	v1 (so từng cặp)	Tỉ lệ	v2 (sắp xếp)	Tỉ lệ
-1.000	33,5 ms		0,203 ms	
-2.000	125,4 ms	× 3,7	0,449 ms	× 2,2
-4.000	533,7 ms	× 4,3	0,888 ms	× 2,0
-100.000	ước tính ≈ 333 giây (533,7 ms × 25²)		37,2 ms (đo thật)	
+```
 
-Khi n tăng gấp đôi, v1 chậm khoảng 4 lần, khớp O(n²); v2 chậm hơn 2 lần một chút, khớp O(n log n). Với mã đã sắp sẵn theo thứ tự, v2 còn nhanh hơn nữa (0,093 / 0,194 / 0,395 ms), vì sorted (Timsort) chạy gần O(n) trên dữ liệu có thứ tự. Số ms phụ thuộc máy; điều cần so là tỉ lệ tăng.
+## 3. Đo thời gian bằng `timeit`
 
-4. So sánh theo 5 tiêu chí
-Tiêu chí	Giải pháp 1: so từng cặp	Giải pháp 2: sắp xếp bản sao
-Thời gian (Big-O)	O(n²), xấu nhất n(n−1)/2 ≈ 5·10⁹ phép so sánh với n = 100.000	O(n log n), khoảng n·log₂n ≈ 1,7·10⁶ phép so sánh khi sắp xếp, cộng n lần quét
-Bộ nhớ phụ (Big-O)	O(1)	O(n): một list n mã đã chuẩn hóa
-Kết quả đo	533,7 ms với n = 4.000; ≈ 5,5 phút với n = 100.000	0,888 ms với n = 4.000; 37 ms với n = 100.000
-Dễ đọc, dễ bảo trì	Rất trực tiếp, nhưng vòng lồng nhau dễ sai chỉ số (j phải bắt đầu từ i + 1)	Ngắn, dùng hàm có sẵn; cần hiểu vì sao "sau khi sắp xếp thì mã trùng đứng cạnh nhau" và nhớ dùng sorted() thay vì sort()
-Phù hợp bối cảnh (100.000 mã, ≤ 3 giây, không sửa list)	Không đạt yêu cầu 3 giây; chỉ hợp với lô rất nhỏ hoặc khi bộ nhớ cực hạn chế	Đạt: nhanh hơn ~80 lần so với giới hạn 3 giây, giữ nguyên codes; 100.000 mã chỉ tốn khoảng 1 MB cho bản sao
-5. Lựa chọn: giải pháp 2 cho print_check_message
-Thời gian là ràng buộc cứng. Lô 100.000 vận đơn phải xong trong 3 giây. v1 cần khoảng 5 tỉ phép so sánh, ước tính hơn 5 phút trên máy đo, nên không đạt. v2 đo thật được 0,038 giây.
-Tốn thêm bộ nhớ O(n) là chấp nhận được. Bản sao 100.000 chuỗi ngắn chỉ vài MB, rất nhỏ so với máy chủ kho, và đổi lại là thời gian nhanh hơn hàng nghìn lần.
-Đáp ứng yêu cầu không sửa list. sorted() tạo list mới, nên codes giữ nguyên thứ tự và cách viết để máy in dùng tiếp (bẫy 3).
-Dễ đọc tương đương v1: mã ngắn, ý tưởng rõ.
+Máy đo: AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, Windows 11 x64.
+Python: CPython 3.13.14 64-bit. Tạo mã khác nhau theo thứ tự rồi xáo trộn
+với `random.Random(1)`; không có mã trùng nên cả lô phải được xét.
+Mỗi ô là trung bình một lần chạy: `timeit.timeit(..., number=3) / 3` cho v1
+và `number=20` cho v2.
 
-v1 vẫn được giữ làm bản đối chứng khi kiểm thử: hai hàm phải luôn cho cùng kết quả. Mình đã thử 2.000 lô ngẫu nhiên và cả hai luôn trùng kết quả.
+| n | v1: so từng cặp | v2: sắp xếp | Tăng v1 khi n gấp đôi | Tăng v2 khi n gấp đôi |
+|---:|---:|---:|---:|---:|
+| 1.000 | 79,429 ms | 0,393 ms | — | — |
+| 2.000 | 362,120 ms | 0,854 ms | 4,56 lần | 2,17 lần |
+| 4.000 | 1.274,363 ms | 1,908 ms | 3,52 lần | 2,23 lần |
 
-6. Chạy tay trên lô bẫy 2
+Với 100.000 mã, v2 đo thực tế trung bình **84,389 ms**, thấp hơn giới hạn 3 giây.
+Ngoại suy v1 từ phép đo 4.000 mã theo bình phương kích thước là khoảng 796 giây;
+đây chỉ là ước tính, không chạy v1 với 100.000 mã vì sẽ tốn thời gian.
+Số đo có thể thay đổi theo máy; tỉ lệ tăng phù hợp với độ phức tạp dự kiến.
 
-Lô: ["SPX0009", "SPX0001", "SPX0002", "SPX0009"] (n = 4).
+## 4. So sánh theo 5 tiêu chí
 
-Giải pháp 1
-Bước	i	j	So sánh	Kết quả
-1	0 (SPX0009)	1 (SPX0001)	SPX0009 = SPX0001?	khác
-2	0	2 (SPX0002)	SPX0009 = SPX0002?	khác
-3	0	3 (SPX0009)	SPX0009 = SPX0009?	bằng → trả True
+| Tiêu chí | Giải pháp 1: so từng cặp | Giải pháp 2: sắp xếp bản sao |
+|---|---|---|
+| Thời gian (Big-O) | `O(n²)`; trường hợp không trùng cần `n(n-1)/2` phép so sánh | `O(n log n)` để sắp xếp, cộng `O(n)` để quét |
+| Bộ nhớ phụ (Big-O) | `O(1)` biến phụ (không tính chuỗi chuẩn hóa tạm thời) | `O(n)` cho list mã đã chuẩn hóa |
+| Kết quả đo | 1.274,363 ms tại n = 4.000; v1 không phù hợp lô 100.000 | 1,908 ms tại n = 4.000; 84,389 ms tại n = 100.000 |
+| Dễ đọc, bảo trì | Cách làm trực tiếp; cần cẩn thận chỉ số của hai vòng lặp | `sorted()` và một vòng quét; cần hiểu vì sao mã trùng sẽ đứng cạnh nhau |
+| Phù hợp yêu cầu | Tiết kiệm bộ nhớ nhưng không đáp ứng thời gian cho lô lớn | Đáp ứng 3 giây và không sửa list gốc; phù hợp để kiểm tra trước khi in |
 
-Tổng: 3 lần so sánh hai mã. Hàm dừng ngay ở vòng i = 0, không cần xét i = 1, 2. Ở trường hợp xấu nhất với n = 4 sẽ là 4·3/2 = 6 lần so sánh.
+## 5. Chọn giải pháp cho `print_check_message`
 
-Giải pháp 2
-Chuẩn hóa (tạo list mới): ["SPX0009", "SPX0001", "SPX0002", "SPX0009"] (không đổi, vì các mã đã viết hoa và không có khoảng trắng).
-Sắp xếp: ["SPX0001", "SPX0002", "SPX0009", "SPX0009"]. Hai mã SPX0009 vốn ở hai đầu lô giờ đứng cạnh nhau.
-Quét các cặp đứng cạnh nhau:
-Bước	k	So sánh	Kết quả
-1	0	SPX0001 = SPX0002?	khác
-2	1	SPX0002 = SPX0009?	khác
-3	2	SPX0009 = SPX0009?	bằng → trả True
+`print_check_message` dùng v2: yêu cầu 100.000 mã trong 3 giây là ràng buộc chính.
+Đo được 84,389 ms trên máy thử, trong khi v1 có độ phức tạp bậc hai và ngoại suy
+khoảng 796 giây. Bộ nhớ phụ `O(n)` là đánh đổi phù hợp để đạt tốc độ; `sorted()`
+tạo list mới nên không làm thay đổi list gốc. V1 vẫn được giữ làm cách cài đặt
+độc lập để đối chiếu kết quả.
 
-Tổng: 3 lần so sánh ở bước quét. Riêng bước sorted() còn tự so sánh để sắp xếp: đếm thực tế trên CPython 3.13 là 8 lần với 4 mã này. Như vậy với n rất nhỏ, v2 không ít phép so sánh hơn v1; lợi thế của nó chỉ rõ khi n lớn.
+## 6. Chạy tay trên lô trùng ở hai đầu
 
-Cuối cùng, codes vẫn là ['SPX0009', 'SPX0001', 'SPX0002', 'SPX0009'], vì cả hai giải pháp chỉ đọc list.
+Lô: `["SPX0009", "SPX0001", "SPX0002", "SPX0009"]`.
+
+### Giải pháp 1
+
+| Bước | i | j | So sánh sau chuẩn hóa | Kết quả |
+|---:|---:|---:|---|---|
+| 1 | 0 | 1 | `SPX0009 == SPX0001` | Khác |
+| 2 | 0 | 2 | `SPX0009 == SPX0002` | Khác |
+| 3 | 0 | 3 | `SPX0009 == SPX0009` | Bằng; trả `True` |
+
+Tổng cộng **3 lần so sánh hai mã**. Hàm dừng ngay khi thấy cặp trùng.
+
+### Giải pháp 2
+
+Chuẩn hóa tạo list mới, không đổi list gốc; sau sắp xếp, list là
+`["SPX0001", "SPX0002", "SPX0009", "SPX0009"]`.
+
+| Bước quét | So sánh | Kết quả |
+|---:|---|---|
+| 1 | `SPX0001 == SPX0002` | Khác |
+| 2 | `SPX0002 == SPX0009` | Khác |
+| 3 | `SPX0009 == SPX0009` | Bằng; trả `True` |
+
+Vòng quét thực hiện **3 lần so sánh hai mã**. Ngoài ra, CPython 3.13.14 thực hiện
+8 phép so sánh khi sắp xếp thứ tự mã này (đếm bằng đối tượng so sánh có cùng thứ tự);
+tổng cộng **11 phép so sánh** ở lần chạy này. Số phép so sánh trong `sorted()`
+phụ thuộc thuật toán và phiên bản Python.

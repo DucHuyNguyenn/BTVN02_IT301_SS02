@@ -3,6 +3,8 @@
 Không dùng set/dict, không sửa list codes (máy in dùng list này theo thứ tự).
 """
 
+import sys
+
 
 def normalize_code(code):
     """Chuẩn hóa một mã: bỏ khoảng trắng hai đầu, đổi sang chữ hoa."""
@@ -61,6 +63,9 @@ def print_check_message(codes):
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
     batch = ["SPX0001", "SPX0002", "SPX0003", "SPX0004", "SPX0005"]
     print("Lô 5 vận đơn:", has_duplicate_v1(batch), has_duplicate_v2(batch),
           "|", print_check_message(batch))
