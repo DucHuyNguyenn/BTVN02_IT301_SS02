@@ -1,92 +1,97 @@
-# Phân tích và thiết kế — Giảm giá hàng loạt
+Phân tích và thiết kế — Kiểm tra mã vận đơn trùng
 
-n là số sản phẩm trong gian hàng.
+n là số vận đơn trong lô. "Chuẩn hóa" là normalize_code(code) = code.strip().upper().
 
-## 1. Phân tích Input/Output
+1. Phân tích Input/Output
+Hàm	Input	Output
+normalize_code(code) (có sẵn)	code: str	str đã bỏ khoảng trắng hai đầu và viết hoa
+has_duplicate_v1(codes)	codes: list[str]	bool: True nếu có ít nhất hai mã trùng sau chuẩn hóa
+has_duplicate_v2(codes)	codes: list[str]	bool, luôn cùng kết quả với v1
+print_check_message(codes)	codes: list[str]	str: một trong ba thông báo
 
-| Hàm | Input | Output (trường hợp thường) |
-|---|---|---|
-| `discounted_price(price, percent)` | `price: int` (đồng), `percent: int` | `int`: giá sau giảm, làm tròn xuống đến nghìn, tối thiểu 1.000 |
-| `apply_discount_in_place(prices, percent)` | `prices: list[int]`, `percent: int` | `None`; `prices` bị sửa tại chỗ |
-| `discounted_copy(prices, percent)` | `prices: list[int]`, `percent: int` | `list[int]` mới, cùng thứ tự; `prices` giữ nguyên |
-| `total_after_discount(prices, percent)` | `prices: list[int]`, `percent: int` | `int`: tổng giá sau giảm |
+Mọi hàm không sửa codes.
 
-Theo từng bẫy:
+Trường hợp	Đầu vào	v1 / v2	print_check_message
+Thường, không trùng	["SPX0001", …, "SPX0005"]	False	"Không có mã trùng, in 5 vận đơn."
+Bẫy 1: khác cách viết	["SPX0001", " spx0002", "SPX0003", "SPX0002 "]	True	"Phát hiện mã vận đơn trùng, dừng in."
+Bẫy 2: trùng ở hai đầu	["SPX0009", "SPX0001", "SPX0002", "SPX0009"]	True	"Phát hiện mã vận đơn trùng, dừng in."
+Bẫy 3: không sửa list	lô bẫy 2	list vẫn là ['SPX0009', 'SPX0001', 'SPX0002', 'SPX0009']	(như trên)
+Bẫy 4: lô rỗng	[]	False	"Chưa có vận đơn để in."
+Bẫy 4: 1 vận đơn	["SPX0001"]	False	"Không có mã trùng, in 1 vận đơn."
+Bẫy 5: 100.000 mã không trùng		False	"Không có mã trùng, in 100000 vận đơn.", đo được 0,038 giây (< 3 giây)
+2. Các giải pháp
+Giải pháp 1 — So từng cặp (vòng lặp lồng nhau)
 
-| Bẫy | Đầu vào | Kết quả |
-|---|---|---|
-| 1. Phần trăm sai | `percent` = 0, 91, 95, -5 | Cả bốn hàm báo `ValueError("Phần trăm giảm phải từ 1 đến 90.")`; hàm áp dụng không sửa phần tử nào |
-| 2. Làm tròn | `discounted_price(99000, 15)` | 84.150 → `84000` (làm tròn xuống, không làm tròn gần nhất) |
-| 3. Giá sàn | `discounted_price(1500, 15)`; `discounted_price(500, 90)` | `1000` (1.275 → 1.000); `1000` (50 → 0 → nâng lên 1.000) |
-| 4. Xem trước làm hỏng gốc | `discounted_copy(prices, 15)` | List mới; `prices` vẫn là `[259000, 99000, 1490000, 1500]` |
-| 5. Dùng kết quả hàm áp dụng | `apply_discount_in_place(prices, 15)` | Trả `None`, không gán lại vào `prices` |
-| 5. Gian hàng trống | `[]` | Áp dụng: `None`, list vẫn `[]`; xem trước: `[]`; tổng: `0` |
+Ý tưởng. Lấy lần lượt từng mã ở vị trí i và so với mọi mã đứng sau nó (j > i), sau khi chuẩn hóa cả hai. Gặp cặp bằng nhau thì trả True ngay; xét hết mọi cặp mà không thấy thì trả False. Vì mỗi cặp đều được so, trùng ở bất kỳ vị trí nào, kể cả hai đầu lô, cũng bị phát hiện.
 
-## 2. Công thức làm tròn chỉ dùng số nguyên
+Minh họa (bẫy 1). "SPX0001" so với 3 mã sau: không trùng. " spx0002" → "SPX0002", so với "SPX0003" (khác) rồi với "SPX0002 " → "SPX0002" (bằng) → True.
 
-```
-new_price = price * (100 - percent) // 100_000 * 1000
-new_price = max(new_price, 1000)
-```
+hàm has_duplicate_v1(codes):
+    n ← độ dài codes
+    với i từ 0 đến n-1:
+        a ← chuẩn hóa(codes[i])
+        với j từ i+1 đến n-1:
+            nếu a = chuẩn hóa(codes[j]): trả về True
+    trả về False
+Giải pháp 2 — Sắp xếp bản sao rồi so các mã cạnh nhau
 
-`// 100` bỏ phần lẻ dưới 1 đồng, `// 1000 * 1000` làm tròn xuống đến nghìn; hai phép chia nguyên gộp lại thành `// 100_000`. Vì giá và phần trăm đều dương nên `//` luôn làm tròn xuống, không dùng float nên không có sai số.
+Ý tưởng. Tạo một list mới chứa các mã đã chuẩn hóa và sắp xếp nó bằng sorted(), nên codes giữ nguyên. Sau khi sắp xếp, các mã bằng nhau luôn đứng liền nhau, nên chỉ cần một vòng so mỗi mã với mã ngay sau nó. So cạnh nhau trên bản đã sắp xếp chứ không phải trên list gốc, vì so trên list gốc sẽ bỏ sót bẫy 2.
 
-Kiểm tra với giảm 15% (nhân với 85):
+Minh họa (bẫy 1). Chuẩn hóa: ["SPX0001", "SPX0002", "SPX0003", "SPX0002"] → sắp xếp: ["SPX0001", "SPX0002", "SPX0002", "SPX0003"]. Cặp (0,1) khác, cặp (1,2) bằng → True.
 
-| Giá | price × 85 | // 100.000 | × 1000 | max với 1000 |
-|---|---|---|---|---|
-| 259.000 | 22.015.000 | 220 | 220.000 | **220.000** |
-| 99.000 | 8.415.000 | 84 | 84.000 | **84.000** |
-| 1.500 | 127.500 | 1 | 1.000 | **1.000** |
+hàm has_duplicate_v2(codes):
+    s ← sorted([chuẩn hóa(c) với c trong codes])     # list mới
+    với k từ 0 đến độ dài(s) - 2:
+        nếu s[k] = s[k+1]: trả về True
+    trả về False
+3. Đo thời gian bằng timeit
+Máy đo: máy ảo Linux x86_64, Intel Xeon @ 2,30 GHz, 2 nhân. Python: CPython 3.13.18.
+Dữ liệu: n mã khác nhau SPX000000… xáo trộn ngẫu nhiên (random.seed(1)), tức trường hợp xấu nhất: không có mã trùng nên phải xét hết lô.
+Cách đo: timeit.timeit(..., number=3) / 3 cho v1, number=20 cho v2, rồi lấy thời gian trung bình một lần chạy.
+n	v1 (so từng cặp)	Tỉ lệ	v2 (sắp xếp)	Tỉ lệ
+1.000	33,5 ms		0,203 ms	
+2.000	125,4 ms	× 3,7	0,449 ms	× 2,2
+4.000	533,7 ms	× 4,3	0,888 ms	× 2,0
+100.000	ước tính ≈ 333 giây (533,7 ms × 25²)		37,2 ms (đo thật)	
 
-## 3. Hình bộ nhớ sau khi gọi hàm
+Khi n tăng gấp đôi, v1 chậm khoảng 4 lần, khớp O(n²); v2 chậm hơn 2 lần một chút, khớp O(n log n). Với mã đã sắp sẵn theo thứ tự, v2 còn nhanh hơn nữa (0,093 / 0,194 / 0,395 ms), vì sorted (Timsort) chạy gần O(n) trên dữ liệu có thứ tự. Số ms phụ thuộc máy; điều cần so là tỉ lệ tăng.
 
-Trước khi gọi: `prices ──► L1 [259000, 99000, 1490000, 1500]`
+4. So sánh theo 5 tiêu chí
+Tiêu chí	Giải pháp 1: so từng cặp	Giải pháp 2: sắp xếp bản sao
+Thời gian (Big-O)	O(n²), xấu nhất n(n−1)/2 ≈ 5·10⁹ phép so sánh với n = 100.000	O(n log n), khoảng n·log₂n ≈ 1,7·10⁶ phép so sánh khi sắp xếp, cộng n lần quét
+Bộ nhớ phụ (Big-O)	O(1)	O(n): một list n mã đã chuẩn hóa
+Kết quả đo	533,7 ms với n = 4.000; ≈ 5,5 phút với n = 100.000	0,888 ms với n = 4.000; 37 ms với n = 100.000
+Dễ đọc, dễ bảo trì	Rất trực tiếp, nhưng vòng lồng nhau dễ sai chỉ số (j phải bắt đầu từ i + 1)	Ngắn, dùng hàm có sẵn; cần hiểu vì sao "sau khi sắp xếp thì mã trùng đứng cạnh nhau" và nhớ dùng sorted() thay vì sort()
+Phù hợp bối cảnh (100.000 mã, ≤ 3 giây, không sửa list)	Không đạt yêu cầu 3 giây; chỉ hợp với lô rất nhỏ hoặc khi bộ nhớ cực hạn chế	Đạt: nhanh hơn ~80 lần so với giới hạn 3 giây, giữ nguyên codes; 100.000 mã chỉ tốn khoảng 1 MB cho bản sao
+5. Lựa chọn: giải pháp 2 cho print_check_message
+Thời gian là ràng buộc cứng. Lô 100.000 vận đơn phải xong trong 3 giây. v1 cần khoảng 5 tỉ phép so sánh, ước tính hơn 5 phút trên máy đo, nên không đạt. v2 đo thật được 0,038 giây.
+Tốn thêm bộ nhớ O(n) là chấp nhận được. Bản sao 100.000 chuỗi ngắn chỉ vài MB, rất nhỏ so với máy chủ kho, và đổi lại là thời gian nhanh hơn hàng nghìn lần.
+Đáp ứng yêu cầu không sửa list. sorted() tạo list mới, nên codes giữ nguyên thứ tự và cách viết để máy in dùng tiếp (bẫy 3).
+Dễ đọc tương đương v1: mã ngắn, ý tưởng rõ.
 
-**`apply_discount_in_place(prices, 15)` → 1 list**
+v1 vẫn được giữ làm bản đối chứng khi kiểm thử: hai hàm phải luôn cho cùng kết quả. Mình đã thử 2.000 lô ngẫu nhiên và cả hai luôn trùng kết quả.
 
-```
-prices ──► L1 [220000, 84000, 1266000, 1000]     (cùng list, đã bị ghi đè)
-result ──► None
-```
+6. Chạy tay trên lô bẫy 2
 
-**`preview = discounted_copy(prices, 15)` → 2 list**
+Lô: ["SPX0009", "SPX0001", "SPX0002", "SPX0009"] (n = 4).
 
-```
-prices  ──► L1 [259000, 99000, 1490000, 1500]    (giữ nguyên)
-preview ──► L2 [220000, 84000, 1266000, 1000]    (list mới)
-```
+Giải pháp 1
+Bước	i	j	So sánh	Kết quả
+1	0 (SPX0009)	1 (SPX0001)	SPX0009 = SPX0001?	khác
+2	0	2 (SPX0002)	SPX0009 = SPX0002?	khác
+3	0	3 (SPX0009)	SPX0009 = SPX0009?	bằng → trả True
 
-Bẫy 4, cách sai `result = prices`: chỉ có 1 list, hai tên cùng trỏ vào L1, sửa `result` là sửa luôn giá gốc.
+Tổng: 3 lần so sánh hai mã. Hàm dừng ngay ở vòng i = 0, không cần xét i = 1, 2. Ở trường hợp xấu nhất với n = 4 sẽ là 4·3/2 = 6 lần so sánh.
 
-```
-prices ──┐
-result ──┴──► L1
-```
+Giải pháp 2
+Chuẩn hóa (tạo list mới): ["SPX0009", "SPX0001", "SPX0002", "SPX0009"] (không đổi, vì các mã đã viết hoa và không có khoảng trắng).
+Sắp xếp: ["SPX0001", "SPX0002", "SPX0009", "SPX0009"]. Hai mã SPX0009 vốn ở hai đầu lô giờ đứng cạnh nhau.
+Quét các cặp đứng cạnh nhau:
+Bước	k	So sánh	Kết quả
+1	0	SPX0001 = SPX0002?	khác
+2	1	SPX0002 = SPX0009?	khác
+3	2	SPX0009 = SPX0009?	bằng → trả True
 
-**`total = total_after_discount(prices, 15)` → 1 list**
+Tổng: 3 lần so sánh ở bước quét. Riêng bước sorted() còn tự so sánh để sắp xếp: đếm thực tế trên CPython 3.13 là 8 lần với 4 mã này. Như vậy với n rất nhỏ, v2 không ít phép so sánh hơn v1; lợi thế của nó chỉ rõ khi n lớn.
 
-```
-prices ──► L1 [259000, 99000, 1490000, 1500]    (giữ nguyên)
-total  ──► 1571000                              (một số nguyên)
-```
-
-## 4. Chi phí kiểm tra `percent`
-
-- Trong `discounted_copy`, phép kiểm tra chạy **1 lần ở đầu hàm + 1 lần trong mỗi lời gọi `discounted_price`**, tức **200.001 lần** với 200.000 sản phẩm.
-- **Không đổi Big-O**: mỗi lần kiểm tra là O(1), nên tổng chi phí là O(n) + O(n) = O(n); chỉ thay đổi hằng số.
-- **Hàm áp dụng không để lại list bị giảm giá một nửa.** `percent` giống nhau cho mọi sản phẩm, nên nếu sai thì lỗi xảy ra ngay ở lần kiểm tra đầu tiên, trước khi ghi phần tử nào. Ngoài ra, hàm còn kiểm tra `percent` trước vòng lặp, nên dù sau này `discounted_price` có thêm điều kiện khác, list cũng không bị sửa dở dang vì phần trăm sai. Lệnh kiểm tra ở đầu hàm cũng giúp gian hàng trống báo lỗi nhất quán với các trường hợp khác.
-
-## 5. Độ phức tạp
-
-| Hàm | Thời gian | Bộ nhớ phụ | Lý do |
-|---|---|---|---|
-| `discounted_price` | O(1) | O(1) | vài phép tính số nguyên |
-| `apply_discount_in_place` | O(n) | O(1) | một vòng qua chỉ số, ghi đè tại chỗ |
-| `discounted_copy` | O(n) | **O(n)** | list kết quả có n phần tử |
-| `total_after_discount` | O(n) | O(1) | chỉ một biến `total` |
-
-- Với 200.000 sản phẩm, chỉ **`discounted_copy`** tạo thêm 200.000 phần tử.
-- **Màn hình "Áp dụng" không dùng `prices = discounted_copy(prices, p)`** vì:
-  1. Cách này tạo thêm một list 200.000 phần tử, đúng điều yêu cầu cấm. Trong lúc tạo, cả list cũ và list mới cùng tồn tại, nên bộ nhớ tăng gấp đôi.
-  2. Gán đè chỉ đổi biến cục bộ `prices` trỏ sang list mới. List của gian hàng, mà các nơi khác vẫn đang tham chiếu, **không hề thay đổi**, nên giá thực tế không được áp dụng.
+Cuối cùng, codes vẫn là ['SPX0009', 'SPX0001', 'SPX0002', 'SPX0009'], vì cả hai giải pháp chỉ đọc list.
